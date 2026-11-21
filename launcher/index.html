@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Puppucino</title>
+  </head>
+  <body>
+    <header>
+      <p>Puppucino</p>
+    </header>
+
+    <label>
+      Filter tools
+      <input
+        id="filter"
+        type="search"
+        aria-label="Filter tools"
+        autocomplete="off"
+      />
+    </label>
+
+    <p id="count" aria-live="polite"></p>
+
+    <main id="grid" aria-label="Tools"></main>
+    <p id="empty" hidden>No tools match that filter.</p>
+    <p id="status" role="status" aria-live="polite"></p>
+
+    <footer>
+      <span>Puppucino</span>
+      <span id="version"></span>
+    </footer>
+  </body>
+</html>

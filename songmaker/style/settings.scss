@@ -1,0 +1,78 @@
+@import "common.scss";
+
+#SettingsPanel {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	z-index: 1000;
+	display: none;
+	min-width: 280px;
+	padding: 24px;
+	background: #fff;
+	border-radius: 8px;
+	box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+	font-family: sans-serif;
+	color: $darkGrey;
+
+	#SettingsTitle {
+		margin-bottom: 16px;
+		font-size: 20px;
+		font-weight: bold;
+		text-align: center;
+	}
+
+	.SettingsRow {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 10px;
+		font-size: 14px;
+
+		select {
+			min-width: 96px;
+			margin-left: 16px;
+			padding: 4px;
+		}
+	}
+
+	.SettingsCustom {
+		margin: 4px 0 12px;
+		padding: 10px;
+		background: #f4f6f8;
+		border-radius: 4px;
+		font-size: 12px;
+
+		.SettingsHelp {
+			margin-bottom: 6px;
+			line-height: 1.4;
+		}
+
+		#SettingsStatus {
+			min-height: 16px;
+			margin-bottom: 8px;
+			color: #555;
+		}
+
+		#SettingsChooseSamples {
+			padding: 5px 10px;
+			border: 1px solid $blue;
+			border-radius: 4px;
+			background: #fff;
+			color: $blue;
+			cursor: pointer;
+		}
+	}
+
+	#SettingsDone {
+		display: block;
+		margin: 18px auto 0;
+		padding: 8px 24px;
+		background: $blue;
+		color: #fff;
+		border: none;
+		border-radius: 4px;
+		cursor: pointer;
+		font-size: 14px;
+	}
+}
