@@ -228,7 +228,7 @@ function makeCanvasStub() {
     scrollLeft: 0,
     getContext() { return context2d; },
     addEventListener() {},
-    appendChild() {},
+    appendChild(child) { child.parentNode = this; },
     getBoundingClientRect() { return { left: 0, top: 0 }; },
     get offsetWidth() { return 400; },
     get offsetHeight() { return 400; },
@@ -237,6 +237,7 @@ function makeCanvasStub() {
 const gridContext = vm.createContext({
   console,
   Math,
+  parseFloat,
   document: {
     createElement() { return makeCanvasStub(); },
   },
@@ -249,6 +250,8 @@ gridContext.define = function (names, factory) {
 vm.runInContext(read('grid/Grid.js'), gridContext);
 const grid = new gridContext.Grid({ appendChild() {} });
 grid.onNote = function () {};
+check('scrollbar is outside note overlay', grid.scrollbar.parentNode, grid.element);
+check('scrollbar hidden for short song', grid.scrollbar.style.display, 'none');
 grid._addTile(2, 3);
 grid._addTile(2, 7);
 check('two notes in one column', grid.select(2).melody, [3, 7]);
@@ -272,6 +275,15 @@ gridConfig.visibleColumns = 32;
 grid.rebuild();
 check('scroll content width', grid.scrollContent.style.width, '800px');
 check('tile CSS width', grid._tileCssWidth, 12.5);
+check('scrollbar visible for long song', grid.scrollbar.style.display, 'block');
+check('scrollbar thumb width', grid.thumb.style.width, '200px');
+grid.scroller.scrollLeft = 200;
+grid._onScroll();
+check('scrollbar thumb follows scroll', grid.thumb.style.left, '100px');
+const notesBeforeScrollbar = grid.serialize().flat().length;
+grid._scrollbarDown({ clientX: 50, preventDefault() {}, stopPropagation() {} });
+grid._scrollbarUp();
+check('scrollbar does not place a note', grid.serialize().flat().length, notesBeforeScrollbar);
 grid.scroller.scrollLeft = 50;
 grid._onScroll();
 check('click past scroll offset maps to column', grid._tileAtPosition(150, 0).x, 16);
@@ -283,6 +295,7 @@ check('clearing highlight keeps scroll position', grid.scroller.scrollLeft, scro
 gridConfig.gridWidth = 8;
 gridConfig.visibleColumns = 8;
 grid.rebuild();
+check('scrollbar hidden again', grid.scrollbar.style.display, 'none');
 
 console.log('--- Sticky drag behavior ---');
 grid._tiles.forEach((column) => { column.length = 0; });

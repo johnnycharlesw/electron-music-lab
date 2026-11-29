@@ -9,39 +9,56 @@
 
 	canvas {
 		width: 100%;
-		height: 100%;
+		height: calc(100% - #{$gridScrollbarHeight});
 		position: absolute;
 		top: 0px;
 		left: 0px;		
 		cursor: pointer;
 	}
 
+	// This layer only covers the notes. It is programmatically scrolled, so
+	// there is no native scrollbar sitting on top of the bottom note row.
 	#GridScroller {
 		position: absolute;
 		top: 0px;
 		left: 0px;
 		width: 100%;
-		height: 100%;
-		overflow-x: auto;
-		overflow-y: hidden;
+		height: calc(100% - #{$gridScrollbarHeight});
+		overflow: hidden;
 		cursor: pointer;
 		-webkit-overflow-scrolling: touch;
 
 		#GridScrollContent {
 			height: 100%;
 		}
+	}
 
-		&::-webkit-scrollbar {
+	// The scrollbar lives in its own strip below the note area. Dragging it
+	// cannot reach the note handlers, so it no longer places stray notes.
+	#GridScrollbar {
+		position: absolute;
+		left: 0px;
+		bottom: 0px;
+		width: 100%;
+		height: #{$gridScrollbarHeight};
+		box-sizing: border-box;
+		display: none;
+		background: rgba(255, 255, 255, 0.85);
+		border-top: 1px solid rgba(0, 0, 0, 0.08);
+		touch-action: none;
+
+		#GridScrollThumb {
+			position: absolute;
+			top: 3px;
+			left: 0px;
 			height: 8px;
-		}
-
-		&::-webkit-scrollbar-thumb {
-			background: rgba(0, 0, 0, 0.3);
 			border-radius: 4px;
+			background: rgba(0, 0, 0, 0.3);
+			cursor: grab;
 		}
 
-		&::-webkit-scrollbar-track {
-			background: transparent;
+		#GridScrollThumb:active {
+			cursor: grabbing;
 		}
 	}
 }

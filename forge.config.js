@@ -1,55 +1,101 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const { FusesPlugin } = require('@electron-forge/plugin-fuses');
 const { FuseV1Options, FuseVersion } = require('@electron/fuses');
-const { TOOLS } = require('./launcher/tools');
+const { TOOLS, getToolStatus } = require('./launcher/tools');
 
-const toolFolders = new Set(TOOLS.map((tool) => tool.folder));
+const rootPath = __dirname;
 
-// The webpack plugin normally ignores everything except .webpack, which would
-// drop the tools themselves. Keep their runtime files plus the shared library,
-// but leave build-only sources and dependencies out of the asar.
-function isBuildOnly(filePath) {
-  return /(^|\/)node_modules(\/|$)/.test(filePath)
-    || /(^|\/)third_party(\/|$)/.test(filePath)
-    || /(^|\/)src(\/|$)/.test(filePath)
-    || /(^|\/)app(\/|$)/.test(filePath)
-    || /(^|\/)style(\/|$)/.test(filePath)
-    || /(^|\/)\.svn(\/|$)/.test(filePath)
-    || /(^|\/)\.DS_Store$/.test(filePath)
-    || /\.js\.map$/.test(filePath)
-    || /(^|\/)(package(-lock)?\.json|README\.md|LICENSE\.md|webpack\.config\.js|gulpfile\.js)$/.test(filePath);
+// Optional offline packaging override. When ELECTRON_ZIP_DIR points at a folder
+// containing electron-v<version>-<platform>-<arch>.zip, Forge uses it instead
+// of checking GitHub for the Electron runtime.
+const electronZipDir = process.env.ELECTRON_ZIP_DIR
+  && fs.existsSync(process.env.ELECTRON_ZIP_DIR)
+  ? path.resolve(process.env.ELECTRON_ZIP_DIR)
+  : null;
+
+// A package must never be produced from an unbuilt source tree. The package
+// scripts run build:tools first; this check also protects direct Forge runs.
+for (const tool of TOOLS) {
+  const status = getToolStatus(tool, rootPath, fs);
+  if (!status.ready) {
+    throw new Error(
+      `Cannot package: ${tool.title} is missing ${status.missing.join(', ')}. `
+      + 'Run npm run build:tools first.',
+    );
+  }
 }
 
+// The main process is bundled into app.asar. Tool runtime files are copied as
+// siblings of the asar (see extraResource below), so they are real files and
+// never resolve back into the development tree.
 function ignoreFile(file) {
   if (!file) {
     return false;
   }
 
   const normalized = String(file).replace(/\\/g, '/').replace(/^\/+/, '');
-  const topLevel = normalized.split('/')[0];
 
-  if (topLevel === '.webpack' || normalized === 'package.json') {
-    return false;
-  }
-  if (topLevel === 'shared') {
-    return false;
-  }
-  if (toolFolders.has(topLevel)) {
-    return isBuildOnly(normalized);
+  // Source maps and installed packages are build-time only.
+  if (/\.js\.map$/.test(normalized) || /(^|\/)node_modules(\/|$)/.test(normalized)) {
+    return true;
   }
 
-  return true;
+  // Only the bundled main process and a small runtime manifest stay in asar.
+  // The directory itself must be allowed or the packager skips its children.
+  const isWebpack = normalized === '.webpack' || normalized.startsWith('.webpack/');
+  return !(normalized === 'package.json' || isWebpack);
+}
+
+// Electron still needs a package.json inside the asar, but it does not need
+// the development scripts or dependency lists once webpack has bundled them.
+function writeRuntimeManifest(buildPath, electronVersion, platform, arch, callback) {
+  try {
+    const manifestPath = path.join(buildPath, 'package.json');
+    const source = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const runtime = {
+      name: source.name,
+      productName: source.productName || source.name,
+      version: source.version,
+      description: source.description,
+      main: source.main,
+      author: source.author,
+      license: source.license,
+      private: true,
+    };
+
+    fs.writeFileSync(manifestPath, `${JSON.stringify(runtime, null, 2)}\n`);
+    fs.rmSync(path.join(buildPath, 'node_modules'), { recursive: true, force: true });
+    callback();
+  } catch (error) {
+    callback(error);
+  }
 }
 
 module.exports = {
   packagerConfig: {
     asar: true,
     ignore: ignoreFile,
+    afterCopy: [writeRuntimeManifest],
+    extraResource: [
+      ...TOOLS.map((tool) => tool.folder),
+      'shared',
+      'launcher/icon.png',
+    ],
+    // Extensionless name lets the packager pick icon.ico, icon.icns, or
+    // icon.png for the current platform. All three are generated from the
+    // same source image in launcher/icon.png.
+    icon: 'launcher/icon',
+    ...(electronZipDir ? { electronZipDir } : {}),
   },
   rebuildConfig: {},
   makers: [
     {
       name: '@electron-forge/maker-squirrel',
-      config: {},
+      config: {
+        // Also brands the installer and its update.exe.
+        setupIcon: 'launcher/icon.ico',
+      },
     },
     {
       name: '@electron-forge/maker-zip',

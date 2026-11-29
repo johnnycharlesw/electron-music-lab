@@ -7,12 +7,12 @@
   "private": true,
   "scripts": {
     "start": "electron-forge start",
-    "package": "electron-forge package",
-    "make": "electron-forge make",
-    "publish": "electron-forge publish",
+    "package": "npm run build:tools && electron-forge package",
+    "make": "npm run build:tools && electron-forge make",
+    "publish": "npm run build:tools && electron-forge publish",
     "build:tools": "node scripts/build-tools.js",
-    "build:package": "npm run build:tools && npm run package",
-    "build:all": "npm run build:tools && npm run make",
+    "build:package": "npm run package",
+    "build:all": "npm run make",
     "test:songmaker": "node scripts/test-songmaker.js",
     "lint": "echo \"No linting configured\""
   },

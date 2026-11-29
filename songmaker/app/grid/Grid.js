@@ -50,6 +50,19 @@ define(['style/grid.scss', 'data/Config', 'data/Colors', 'grid/Tile', 'grid/AI',
 		this.scroller.appendChild(this.scrollContent);
 		this.element.appendChild(this.scroller);
 
+		/**
+		 * A dedicated strip below the notes holds the scrollbar. Keeping it
+		 * outside the scroller means dragging it can never place a note.
+		 */
+		this.scrollbar = document.createElement('DIV');
+		this.scrollbar.id = 'GridScrollbar';
+		this.thumb = document.createElement('DIV');
+		this.thumb.id = 'GridScrollThumb';
+		this.scrollbar.appendChild(this.thumb);
+		this.element.appendChild(this.scrollbar);
+		this._scrollbarDragging = false;
+		this._scrollbarGrabOffset = 0;
+
 		this._scrollLeft = 0;
 		this._viewportWidth = 0;
 		this._tileCssWidth = 0;
@@ -90,13 +103,26 @@ define(['style/grid.scss', 'data/Config', 'data/Colors', 'grid/Tile', 'grid/AI',
         this.scroller.addEventListener('touchend', this._mouseUp.bind(this));
 		this.scroller.addEventListener('touchstart', this._clicked.bind(this));
 
-		// A normal mouse wheel scrolls the song sideways.
-		this.scroller.addEventListener('wheel', function(e) {
+		// A normal mouse wheel scrolls the song sideways, over either the notes
+		// or the scrollbar strip.
+		this._onWheel = function(e) {
 			if (e.deltaX === 0 && e.deltaY !== 0) {
 				e.preventDefault();
 				this.scroller.scrollLeft += e.deltaY;
+				this._updateScrollbar();
 			}
-		}.bind(this), { passive: false });
+		}.bind(this);
+		this.scroller.addEventListener('wheel', this._onWheel, { passive: false });
+		this.scrollbar.addEventListener('wheel', this._onWheel, { passive: false });
+
+		// Scrollbar events are handled on their own element, never on the note
+		// overlay, so clicking the thumb or track cannot toggle a tile.
+		this.scrollbar.addEventListener('mousedown', this._scrollbarDown.bind(this));
+		window.addEventListener('mousemove', this._scrollbarMove.bind(this));
+		window.addEventListener('mouseup', this._scrollbarUp.bind(this));
+		this.scrollbar.addEventListener('touchstart', this._scrollbarDown.bind(this));
+		window.addEventListener('touchmove', this._scrollbarMove.bind(this));
+		window.addEventListener('touchend', this._scrollbarUp.bind(this));
 
 		/**
 		 * all the tiles on the screen. Each column holds an array of tiles so
@@ -157,6 +183,7 @@ define(['style/grid.scss', 'data/Config', 'data/Colors', 'grid/Tile', 'grid/AI',
 		this.scrollContent.style.width =
 			(this._viewportWidth * Config.gridWidth / visibleColumns) + 'px';
 		this._scrollLeft = this.scroller.scrollLeft;
+		this._updateScrollbar();
 		this._drawLines();
 	};
 
@@ -164,6 +191,94 @@ define(['style/grid.scss', 'data/Config', 'data/Colors', 'grid/Tile', 'grid/AI',
 		this._scrollLeft = this.scroller.scrollLeft;
 		this._drawLines();
 		this._needsUpdate = true;
+		this._updateScrollbar();
+	};
+
+	/** Geometry for the custom horizontal scrollbar under the note grid. */
+	Grid.prototype._scrollMetrics = function() {
+		var visibleColumns = Config.visibleColumns || Config.gridWidth;
+		var contentWidth = this._viewportWidth * Config.gridWidth / visibleColumns;
+		var maxScroll = Math.max(0, contentWidth - this._viewportWidth);
+		var thumbWidth = maxScroll > 0
+			? Math.max(24, this._viewportWidth * this._viewportWidth / contentWidth)
+			: this._viewportWidth;
+		thumbWidth = Math.min(this._viewportWidth, thumbWidth);
+		return {
+			contentWidth: contentWidth,
+			maxScroll: maxScroll,
+			thumbWidth: thumbWidth,
+			travel: Math.max(0, this._viewportWidth - thumbWidth),
+		};
+	};
+
+	Grid.prototype._updateScrollbar = function() {
+		if (!this.scrollbar) {
+			return;
+		}
+		var metrics = this._scrollMetrics();
+		if (metrics.maxScroll <= 0) {
+			this.scrollbar.style.display = 'none';
+			return;
+		}
+		this.scrollbar.style.display = 'block';
+		this.scroller.scrollLeft = Math.min(this.scroller.scrollLeft, metrics.maxScroll);
+		var left = metrics.travel
+			? this.scroller.scrollLeft / metrics.maxScroll * metrics.travel : 0;
+		this.thumb.style.width = Math.round(metrics.thumbWidth) + 'px';
+		this.thumb.style.left = Math.round(left) + 'px';
+	};
+
+	Grid.prototype._scrollbarPoint = function(e) {
+		var point = (e.touches && e.touches.length) ? e.touches[0] : e;
+		var rect = this.scrollbar.getBoundingClientRect();
+		return point.clientX - rect.left;
+	};
+
+	Grid.prototype._scrollToThumb = function(thumbLeft, metrics) {
+		metrics = metrics || this._scrollMetrics();
+		if (!metrics.travel) {
+			return;
+		}
+		thumbLeft = Math.max(0, Math.min(metrics.travel, thumbLeft));
+		this.scroller.scrollLeft = thumbLeft / metrics.travel * metrics.maxScroll;
+		this._updateScrollbar();
+	};
+
+	Grid.prototype._scrollbarDown = function(e) {
+		if (e.preventDefault) {
+			e.preventDefault();
+		}
+		if (e.stopPropagation) {
+			e.stopPropagation();
+		}
+		var metrics = this._scrollMetrics();
+		if (metrics.maxScroll <= 0) {
+			return;
+		}
+		var point = this._scrollbarPoint(e);
+		var thumbLeft = parseFloat(this.thumb.style.left) || 0;
+		if (point >= thumbLeft && point <= thumbLeft + metrics.thumbWidth) {
+			this._scrollbarGrabOffset = point - thumbLeft;
+		} else {
+			// Center the thumb where the track was clicked.
+			this._scrollbarGrabOffset = metrics.thumbWidth / 2;
+			this._scrollToThumb(point - this._scrollbarGrabOffset, metrics);
+		}
+		this._scrollbarDragging = true;
+	};
+
+	Grid.prototype._scrollbarMove = function(e) {
+		if (!this._scrollbarDragging) {
+			return;
+		}
+		if (e.preventDefault) {
+			e.preventDefault();
+		}
+		this._scrollToThumb(this._scrollbarPoint(e) - this._scrollbarGrabOffset);
+	};
+
+	Grid.prototype._scrollbarUp = function() {
+		this._scrollbarDragging = false;
 	};
 
 	Grid.prototype._tileAtPosition = function(x, y) {
@@ -381,6 +496,7 @@ define(['style/grid.scss', 'data/Config', 'data/Colors', 'grid/Tile', 'grid/AI',
 			} else if (right > viewRight) {
 				this.scroller.scrollLeft = right - this._viewportWidth + this._tileCssWidth;
 			}
+			this._updateScrollbar();
 		}
 		// Return every note active in this column so they can sound together
 		var ret = {

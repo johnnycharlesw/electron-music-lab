@@ -21,6 +21,32 @@ let launcherWindow = null;
 let toolWindow = null;
 const toolProcesses = new Map();
 
+/**
+ * Packaged builds keep tool folders beside app.asar in `resources`. During
+ * `electron-forge start`, app.getAppPath() is the source tree instead.
+ */
+function toolRootPath() {
+  return app.isPackaged && process.resourcesPath
+    ? process.resourcesPath
+    : app.getAppPath();
+}
+
+/** The same source image brands every window and the packaged executable. */
+function appIconPath() {
+  return app.isPackaged && process.resourcesPath
+    ? path.join(process.resourcesPath, 'icon.png')
+    : path.join(app.getAppPath(), 'launcher', 'icon.png');
+}
+
+if (typeof app.setAboutPanelOptions === 'function') {
+  app.setAboutPanelOptions({
+    applicationName: 'Puppucino',
+    applicationVersion: app.getVersion(),
+    applicationIcon: appIconPath(),
+    iconPath: appIconPath(),
+  });
+}
+
 /** A child process is started with `--tool <id>` to run one tool app. */
 function requestedToolId() {
   const flagIndex = process.argv.indexOf('--tool');
@@ -93,6 +119,7 @@ function createLauncherWindow() {
     minWidth: 720,
     minHeight: 520,
     title: 'Puppucino',
+    icon: appIconPath(),
     webPreferences: {
       preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,
       contextIsolation: true,
@@ -117,6 +144,7 @@ function createToolWindow(tool) {
     minWidth: 640,
     minHeight: 480,
     title,
+    icon: appIconPath(),
     webPreferences: {
       // Reuse the launcher's preload so tools can request a native Save As
       // dialog without ever getting Node access in their renderer.
@@ -138,13 +166,14 @@ function createToolWindow(tool) {
     return;
   }
 
-  const { ready, missing } = getToolStatus(tool, app.getAppPath(), fs);
+  const rootPath = toolRootPath();
+  const { ready, missing } = getToolStatus(tool, rootPath, fs);
   if (!ready) {
     toolWindow.loadURL(htmlToDataUrl(setupPage(tool, missing)));
     return;
   }
 
-  const entry = path.join(app.getAppPath(), tool.folder, tool.entry);
+  const entry = path.join(rootPath, tool.folder, tool.entry);
   toolWindow.loadFile(entry);
 }
 
@@ -244,11 +273,13 @@ function launchTool(id) {
   return { ok: true };
 }
 
-ipcMain.handle('tools:list', () => ({
-  appVersion: app.getVersion(),
-  tools: TOOLS.map((tool) =>
-    toRendererTool(tool, app.getAppPath(), fs)),
-}));
+ipcMain.handle('tools:list', () => {
+  const rootPath = toolRootPath();
+  return {
+    appVersion: app.getVersion(),
+    tools: TOOLS.map((tool) => toRendererTool(tool, rootPath, fs)),
+  };
+});
 
 ipcMain.handle('tools:open', (_event, id) => launchTool(id));
 
